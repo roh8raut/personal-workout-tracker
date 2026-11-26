@@ -7,7 +7,10 @@
 <title>Workout tracker</title>
 <meta name="description" content="A personal workout tracker: log sets of push-ups and planks, beat yesterday, keep a weekly streak.">
 <link href="https://api.fontshare.com/v2/css?f[]=chillax@500,600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=19">
+<!-- Web Awesome 3.15.0 (pinned): the theme tokens, then the loader, which fetches each component the first time it appears on the page -->
+<link rel="stylesheet" href="https://ka-f.webawesome.com/webawesome@3.15.0/styles/themes/default.css">
+<script type="module" src="https://ka-f.webawesome.com/webawesome@3.15.0/webawesome.loader.js"></script>
+<link rel="stylesheet" href="app.css?v=28">
 </head>
 <body>
 <svg width="0" height="0" aria-hidden="true" focusable="false">
@@ -17,10 +20,12 @@
 </svg>
 
 <div class="app">
-  <div class="banner" id="update" role="status" hidden>
-    <p>Update available</p>
-    <button class="btn btn--secondary" type="button" id="reload">Reload</button>
-  </div>
+  <wa-callout class="update" id="update" variant="brand" role="status" hidden>
+    <div class="update__row">
+      <span>Update available</span>
+      <wa-button id="reload" size="s" variant="brand" appearance="outlined">Reload</wa-button>
+    </div>
+  </wa-callout>
 
   <main id="main">
 
@@ -39,11 +44,11 @@
       <header class="head head--month">
         <h1 id="month-title">February 2026</h1>
         <div class="stepper">
-          <button class="btn btn--square" type="button" id="prev" aria-label="Previous month"><svg width="20" height="20" aria-hidden="true"><use href="#chev-l"/></svg></button>
-          <button class="btn btn--square" type="button" id="next" aria-label="Next month"><svg width="20" height="20" aria-hidden="true"><use href="#chev-r"/></svg></button>
+          <wa-button id="prev" appearance="outlined" size="l"><span class="visually-hidden">Previous month</span><svg width="20" height="20" aria-hidden="true"><use href="#chev-l"/></svg></wa-button>
+          <wa-button id="next" appearance="outlined" size="l"><span class="visually-hidden">Next month</span><svg width="20" height="20" aria-hidden="true"><use href="#chev-r"/></svg></wa-button>
         </div>
       </header>
-      <p class="streak streak--row" id="streak-month"></p>
+      <wa-badge class="streak streak--row" id="streak-month" variant="danger" pill></wa-badge>
 
       <div class="weekdays" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
       <div class="month" id="month-grid"></div>
@@ -71,9 +76,9 @@
             <p class="row__note" id="goal-note">Active days needed in a week to keep the streak.</p>
           </div>
           <div class="stepper" role="group" aria-labelledby="goal-note">
-            <button class="btn btn--square" type="button" id="goal-dec" aria-label="Lower the weekly goal">&minus;</button>
+            <wa-button id="goal-dec" appearance="outlined" size="l"><span class="visually-hidden">Lower the weekly goal</span><span aria-hidden="true">&minus;</span></wa-button>
             <output class="goal num" id="goal-value" aria-live="polite">5</output>
-            <button class="btn btn--square" type="button" id="goal-inc" aria-label="Raise the weekly goal">+</button>
+            <wa-button id="goal-inc" appearance="outlined" size="l"><span class="visually-hidden">Raise the weekly goal</span><span aria-hidden="true">+</span></wa-button>
           </div>
         </div>
 
@@ -82,7 +87,7 @@
             <p class="row__title">Export data</p>
             <p class="row__note num" id="export-note">Last export: Never</p>
           </div>
-          <button class="btn btn--secondary" type="button" id="export">Export</button>
+          <wa-button id="export" appearance="outlined" size="l">Export</wa-button>
         </div>
 
         <div class="row">
@@ -90,7 +95,8 @@
             <p class="row__title">Import data</p>
             <p class="row__note">Replaces all current data after you confirm.</p>
           </div>
-          <label class="btn btn--secondary filebtn" for="import-file">Import<input class="visually-hidden" id="import-file" type="file" accept="application/json,.json"></label>
+          <wa-button id="import-btn" appearance="outlined" size="l">Import</wa-button>
+          <input class="visually-hidden" id="import-file" type="file" accept="application/json,.json" tabindex="-1" aria-hidden="true">
         </div>
         <p class="error" id="err-import" role="alert"></p>
 
@@ -99,7 +105,7 @@
             <p class="row__title">Restore previous data</p>
             <p class="row__note">Brings back the data from before the last import.</p>
           </div>
-          <button class="btn btn--secondary" type="button" id="restore">Restore</button>
+          <wa-button id="restore" appearance="outlined" size="l">Restore</wa-button>
         </div>
       </div>
     </section>
@@ -113,49 +119,45 @@
   </nav>
 </div>
 
-<dialog class="sheet" id="day-sheet" aria-labelledby="day-title">
-  <div class="sheet__head">
-    <h2 id="day-title"></h2>
-    <button class="btn btn--secondary" type="button" data-close>Close</button>
-  </div>
+<wa-drawer id="day-sheet" placement="bottom" light-dismiss>
+  <span slot="label" id="day-title"></span>
   <p class="note" id="day-note"></p>
-  <ul class="sets" id="sets-day"></ul>
+  <div id="sets-day"></div>
   <form class="entry" id="entry-day" data-date="">
-    <div class="seg" id="day-ex" role="group" aria-label="Exercise to add"></div>
+    <wa-select id="day-ex" label="Exercise to add" size="l" hoist></wa-select>
     <span class="entry__label" id="lbl-day"></span>
     <div class="entry__row">
-      <div class="wheelbox"><div class="wheel num" id="reps-day" role="spinbutton" tabindex="0" aria-labelledby="lbl-day"></div></div>
-      <button class="btn btn--primary" type="submit">Add set</button>
+      <wa-number-input class="numinput" label="Reps in this set" size="l" min="1" max="9999" step="1" inputmode="numeric" enterkeyhint="done" required></wa-number-input>
+      <wa-time-input class="timeinput" label="Time in this set" size="l" step="1" hour-format="24" min="00:00:01" max="02:46:39" required hidden disabled></wa-time-input>
+      <wa-button type="submit" variant="brand" size="l">Add set</wa-button>
     </div>
   </form>
-</dialog>
+</wa-drawer>
 
-<dialog class="sheet sheet--small" id="edit-sheet" aria-labelledby="edit-title">
-  <h2 id="edit-title">Edit set</h2>
+<wa-drawer id="edit-sheet" placement="bottom">
+  <span slot="label">Edit set</span>
   <form class="entry" id="edit-form">
     <span class="entry__label" id="lbl-edit"></span>
-    <div class="wheelbox"><div class="wheel num" id="reps-edit" role="spinbutton" tabindex="0" aria-labelledby="lbl-edit"></div></div>
-    <div class="actions">
-      <button class="btn btn--primary" type="submit">Save</button>
-      <button class="btn btn--danger" type="button" id="edit-delete">Delete</button>
-      <button class="btn btn--secondary" type="button" data-close>Cancel</button>
-    </div>
+    <wa-number-input class="numinput" label="Reps in this set" size="l" min="1" max="9999" step="1" inputmode="numeric" enterkeyhint="done" required></wa-number-input>
+    <wa-time-input class="timeinput" label="Time in this set" size="l" step="1" hour-format="24" min="00:00:01" max="02:46:39" required hidden disabled></wa-time-input>
   </form>
-</dialog>
-
-<dialog class="sheet sheet--small" id="confirm-sheet" aria-labelledby="confirm-title">
-  <h2 id="confirm-title"></h2>
-  <p class="note" id="confirm-body"></p>
-  <div class="actions">
-    <button class="btn btn--primary" type="button" id="confirm-ok">Confirm</button>
-    <button class="btn btn--secondary" type="button" data-close>Cancel</button>
+  <div slot="footer" class="actions">
+    <wa-button appearance="outlined" size="l" data-close>Cancel</wa-button>
+    <wa-button variant="danger" size="l" id="edit-delete">Delete</wa-button>
+    <wa-button type="submit" form="edit-form" variant="brand" size="l">Save</wa-button>
   </div>
-</dialog>
+</wa-drawer>
 
-<div class="snack" id="snack" role="status" aria-live="polite">
-  <span id="snack-text"></span>
-  <button class="btn btn--secondary" type="button" id="snack-undo">Undo</button>
-</div>
+<wa-dialog id="confirm-sheet" light-dismiss>
+  <span slot="label" id="confirm-title"></span>
+  <p class="note" id="confirm-body"></p>
+  <div slot="footer" class="actions">
+    <wa-button appearance="outlined" size="l" data-close>Cancel</wa-button>
+    <wa-button variant="brand" size="l" id="confirm-ok">Confirm</wa-button>
+  </div>
+</wa-dialog>
+
+<wa-toast id="toast" placement="bottom-center"></wa-toast>
 
 <!-- shown when today's total passes yesterday's: a popover, so it sits above any open sheet -->
 <div class="cheer" id="cheer" popover="manual" aria-hidden="true">
@@ -170,7 +172,7 @@
 </div>
 <p class="visually-hidden" id="cheer-live" role="status"></p>
 
-<script src="streak.js?v=19"></script>
-<script src="proto.js?v=19"></script>
+<script src="streak.js?v=28"></script>
+<script src="proto.js?v=28"></script>
 </body>
 </html>

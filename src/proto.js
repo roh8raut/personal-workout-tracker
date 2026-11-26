@@ -13,11 +13,11 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   // Exercises. Push-ups and Planks are built in; the rest are added in Settings and kept in state.custom.
-  // kind "reps" is a counted set, kind "time" is seconds shown as m:ss. A set's `reps` field holds the wheel
-  // value either way. step/max/start size the number wheel; show formats a value, say reads it aloud.
+  // kind "reps" is a counted set, kind "time" is seconds shown as m:ss. A set's `reps` field holds the entered
+  // value either way. start is the first value offered; show formats a value, say reads it aloud.
   const KINDS = {
-    reps: { entry: "Reps in this set", step: 1, max: 300, start: 20, show: (n) => String(n), say: (n) => plural(n, "rep") },
-    time: { entry: "Time in this set", step: 5, max: 600, start: 30,
+    reps: { kind: "reps", entry: "Reps in this set", start: 20, show: (n) => String(n), say: (n) => plural(n, "rep") },
+    time: { kind: "time", entry: "Time in this set", start: 30,
       show: (s) => Math.floor(s / 60) + ":" + p2(s % 60),
       say: (s) => ((s >= 60 ? Math.floor(s / 60) + " min " : "") + (s % 60 ? (s % 60) + " sec" : "")).trim() },
   };
@@ -65,7 +65,7 @@
   const yesterday = S.toS(S.toN(TODAY) - 1);
 
   function streakHtml(n) {
-    return `<svg width="20" height="20" aria-hidden="true"><use href="#flame"/></svg><span class="num">${plural(n, "week")}</span>`;
+    return `<span class="visually-hidden">Streak: </span><svg width="20" height="20" aria-hidden="true"><use href="#flame"/></svg><span class="num">${plural(n, "week")}</span>`;
   }
 
   function setsList(ul, date, emptyMsg, e) {
@@ -75,81 +75,52 @@
       : `<li class="sets__empty">${emptyMsg}</li>`;
   }
 
-  // number wheel: a scroll-snap list of step, 2*step, ... up to max. Items tilt and fade away from the centre row.
-  const ROW = 44, calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  function makeWheel(el, first, start) {
-    let cfg = first, v = 0, max = 0, items = [];
-    const idx = (n) => n / cfg.step - 1;
-    const build = (m) => {
-      max = m;
-      el.innerHTML = Array.from({ length: Math.round(m / cfg.step) }, (_, i) => `<div class="wheel__i" aria-hidden="true">${cfg.show((i + 1) * cfg.step)}</div>`).join("");
-      items = [...el.children];
-      el.setAttribute("aria-valuemin", cfg.step);
-      el.setAttribute("aria-valuemax", m);
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // The control that takes a set's value: Web Awesome's number input for counted exercises (type 125, or use the
+  // steppers) and its time input for timed ones (hours, minutes, seconds). The scroll wheel this replaces made big values
+  // a long scroll. `root` holds one or both fields. When it holds both (the ghost card and the two sheets) the one that
+  // matches the exercise's kind is shown and the other is hidden and disabled, so it never blocks the form.
+  const secs = (t) => { const m = /^(\d\d):(\d\d)(?::(\d\d))?/.exec(t || ""); return m ? +m[1] * 3600 + +m[2] * 60 + +(m[3] || 0) : 0; }; // 0 while the field is half filled
+  const clock = (s) => p2(Math.floor(s / 3600)) + ":" + p2(Math.floor((s % 3600) / 60)) + ":" + p2(s % 60);
+  const clamp = (n) => Math.max(1, Math.min(Math.round(n), 9999));
+  function makeEntry(root, c0, start) {
+    const numEl = root.querySelector("wa-number-input"), timeEl = root.querySelector("wa-time-input");
+    let cfg = c0;
+    const timed = () => cfg.kind === "time";
+    const show = () => {
+      if (numEl) { numEl.hidden = timed(); numEl.disabled = timed(); }
+      if (timeEl) { timeEl.hidden = !timed(); timeEl.disabled = !timed(); }
     };
-    const paint = () => {
-      const pos = el.scrollTop / ROW;
-      items.forEach((it, i) => {
-        const d = Math.max(-3, Math.min(3, i - pos)), a = Math.abs(d);
-        it.style.opacity = 1 - a * 0.28;
-        it.style.transform = calm ? "" : `rotateX(${-d * 26}deg) scale(${1 - a * 0.1})`;
-      });
-    };
-    const place = () => { if (el.clientHeight) { el.scrollTop = idx(v) * ROW; paint(); } };
-    const label = () => { el.setAttribute("aria-valuenow", v); el.setAttribute("aria-valuetext", cfg.say(v)); };
-    const set = (n, smooth) => {
-      n = Math.max(cfg.step, Math.min(Math.round(n / cfg.step) * cfg.step, 9999));
-      if (n > max) build(n);
-      v = n;
-      label();
-      if (smooth && el.clientHeight && !calm) el.scrollTo({ top: idx(v) * ROW, behavior: "smooth" });
-      else place();
-    };
-    // only scrolling the user started may change the value; snap events from a wheel
-    // that was just shown (hidden tab, opening dialog) must not overwrite it
-    let raf = 0, user = false, idle = 0;
-    const touch = () => { user = true; clearTimeout(idle); idle = setTimeout(() => { user = false; }, 250); };
-    ["pointerdown", "touchstart", "wheel"].forEach((t) => el.addEventListener(t, touch, { passive: true }));
-    el.addEventListener("scroll", () => {
-      if (!el.clientHeight) return;
-      if (user) {
-        touch(); // momentum scrolling keeps the window open
-        v = Math.min((Math.round(el.scrollTop / ROW) + 1) * cfg.step, max);
-        label();
-      }
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(paint);
-    }, { passive: true });
-    el.addEventListener("click", (e) => { const i = items.indexOf(e.target.closest(".wheel__i")); if (i >= 0) set((i + 1) * cfg.step, true); });
-    el.addEventListener("keydown", (e) => {
-      const n = { ArrowUp: -1, ArrowDown: 1, PageUp: -10, PageDown: 10 }[e.key];
-      if (n) { e.preventDefault(); set(v + n * cfg.step, true); }
-      else if (e.key === "Enter") { e.preventDefault(); el.closest("form").requestSubmit(); }
-    });
-    // a wheel inside a hidden view or closed dialog has no height; restore the value when it appears
-    new ResizeObserver(place).observe(el);
-    build(Math.max(cfg.max, start));
-    set(start);
+    const put = (n) => { if (timed()) timeEl.value = clock(clamp(n)); else numEl.value = String(clamp(n)); };
+    if (numEl) numEl.value = String(clamp(timed() ? KINDS.reps.start : start));
+    if (timeEl) timeEl.value = clock(clamp(timed() ? start : KINDS.time.start));
+    show();
+    // tapping into the number selects it, so typing replaces the old value instead of adding to it
+    if (numEl) numEl.addEventListener("focus", () => setTimeout(() => { if (numEl.select) numEl.select(); }, 30));
     return {
-      get: () => v,
-      set,
-      // switch the wheel to another exercise (units, step, labels) and a value
-      config: (c, n) => { cfg = c; build(Math.max(c.max, n)); set(n); },
+      get: () => (timed() ? secs(timeEl.value) : Math.round(Number(numEl.value)) || 0), // 0 when empty
+      set: put,
+      focus: () => (timed() ? timeEl : numEl).focus(),
+      config: (c, n) => { cfg = c; put(n); show(); },
     };
   }
 
   // Home deck: one card per exercise
   const deck = $("deck"), dots = $("dots");
+  // 1 second to 2:46:39 (9,999 seconds, the most a set may hold); required, so a half-filled field blocks Add set
+  const TIME_INPUT = '<wa-time-input class="timeinput" label="Time in this set" size="l" step="1" hour-format="24" min="00:00:01" max="02:46:39" required></wa-time-input>';
+  const NUMBER_INPUT = '<wa-number-input class="numinput" label="Reps in this set" size="l" min="1" max="9999" step="1" inputmode="numeric" enterkeyhint="done" required></wa-number-input>';
   const cardHtml = (e) => `<article class="card" data-ex="${e.id}" aria-labelledby="card-${e.id}">
     <div class="card__top">
-    <header class="card__head"><h2 id="card-${e.id}">${esc(e.name)}</h2><p class="streak" data-f="streak"></p></header>
+    <header class="card__head"><h2 id="card-${e.id}">${esc(e.name)}</h2><wa-badge class="streak" variant="danger" pill data-f="streak"></wa-badge></header>
     <div class="pear">
       <div class="beat opens">
         <div class="beat__today"><p class="label">Today</p><p class="figure num" data-f="today">0</p><p class="label num" data-f="todayBest"></p></div>
         <div class="beat__yday"><p class="label">Yesterday</p><p class="figure figure--s num" data-f="yday"></p><p class="label num" data-f="ydayBest"></p></div>
       </div>
       <p class="standfirst" data-f="gap"></p>
-      <div class="track" aria-hidden="true"><span data-f="bar"></span></div>
+      <wa-progress-bar class="track" data-f="bar" label="Progress toward yesterday's total"></wa-progress-bar>
       <p class="label num pear__ever" data-f="allBest"></p>
       <p class="label num pear__ever" data-f="allDay"></p>
     </div>
@@ -157,32 +128,32 @@
     <form class="entry" data-ex="${e.id}" data-date="">
       <span class="entry__label" id="lbl-${e.id}">${e.entry}</span>
       <div class="entry__row">
-        <div class="wheelbox"><div class="wheel num" role="spinbutton" tabindex="0" aria-labelledby="lbl-${e.id}"></div></div>
-        <button class="btn btn--primary" type="submit">Add set</button>
+        ${e.kind === "time" ? TIME_INPUT : NUMBER_INPUT}
+        <wa-button type="submit" variant="brand" size="l">Add set</wa-button>
       </div>
     </form>
     <section class="card__sets" aria-label="Today's ${esc(e.name)} sets"><h3>Today&rsquo;s sets</h3><ul class="sets" data-f="sets"></ul></section>
   </article>`;
-  let cards = {}, homeWheel = {};
-  const dayWheel = makeWheel($("reps-day"), EXERCISES[0], EXERCISES[0].start);
-  const editWheel = makeWheel($("reps-edit"), EXERCISES[0], EXERCISES[0].start);
+  let cards = {}, homeEntry = {};
+  const dayEntry = makeEntry($("entry-day"), EXERCISES[0], EXERCISES[0].start);
+  const editEntry = makeEntry($("edit-form"), EXERCISES[0], EXERCISES[0].start);
   const recent = (e) => { const l = state.sets.filter((s) => s.exerciseId === e.id).pop(); return l ? l.reps : e.start; };
-  // (re)build the cards, dots, wheels and the day sheet's exercise picker from EXERCISES
+  // (re)build the cards, dots, entry fields and the day sheet's exercise picker from EXERCISES
   function buildDeck() {
     const ids = [...EXERCISES.map((e) => e.id), ...(EXERCISES.length < MAX_EXERCISES ? [NEW] : [])]; // no ghost card once you are at the limit
     deck.innerHTML = EXERCISES.map(cardHtml).join("") + (ids.includes(NEW) ? ghostHtml() : "");
     dots.innerHTML = ids.map((id, i) => id === NEW
       ? `<button type="button" class="dot--new" data-i="${i}" data-id="${NEW}" aria-label="New exercise"></button>`
       : `<button type="button" data-i="${i}" data-id="${id}" aria-label="${esc(exById[id].name)}"></button>`).join("");
-    $("day-ex").innerHTML = EXERCISES.map((e) => `<button type="button" data-ex="${e.id}">${esc(e.name)}</button>`).join("");
-    cards = {}; homeWheel = {};
+    $("day-ex").innerHTML = EXERCISES.map((e) => `<wa-option value="${e.id}">${esc(e.name)}</wa-option>`).join("");
+    cards = {}; homeEntry = {};
     EXERCISES.forEach((e) => {
       const el = deck.querySelector(`article[data-ex="${e.id}"]`), f = { form: el.querySelector("form") };
       el.querySelectorAll("[data-f]").forEach((n) => { f[n.dataset.f] = n; });
       cards[e.id] = f;
-      homeWheel[e.id] = makeWheel(f.form.querySelector(".wheel"), e, recent(e)); // starts on the last set, a likely repeat
+      homeEntry[e.id] = makeEntry(f.form, e, recent(e)); // starts on the last set, a likely repeat
     });
-    previewWheel = ids.includes(NEW) ? makeWheel($("new-preview"), KINDS[newKind], KINDS[newKind].start) : null;
+    previewEntry = ids.includes(NEW) ? makeEntry($("new-form"), KINDS[newKind], KINDS[newKind].start) : null;
     order = [state.ex, ...ids.filter((id) => id !== state.ex)]; // the front card stays in front, the ghost card goes last
     layout();
   }
@@ -217,6 +188,7 @@
       el.style.transform = pose(d);
       el.style.opacity = d > 2 ? 0 : 1; // only two cards show behind the front one
       el.style.zIndex = order.length - d;
+      el.style.visibility = d > 2 ? "hidden" : ""; // cards further back are not drawn at all, so they hold no graphics memory
     });
   }
   // dir: -1 the front card leaves upward, 1 downward. next: the new order. y0, r0: where the card is right
@@ -249,7 +221,9 @@
       { transform: pose(depth), zIndex: out.style.zIndex },
     ], { duration: SHUFFLE_MS });
     setTimeout(() => out.classList.remove("is-front"), SHUFFLE_MS * 0.4); // its contents fade once it is going behind
-    const done = () => { out.style.transition = ""; out.classList.remove("is-front"); busy = false; };
+    const done = () => {
+      out.style.transition = ""; out.classList.remove("is-front"); busy = false;
+    };
     move.onfinish = done;
     move.oncancel = done;
   }
@@ -265,7 +239,7 @@
   deck.addEventListener("click", (e) => { if (e.target === deck) step(1); });
 
   // swiping: touch and mouse. Only the top part of the front card (title and yellow panel) takes the swipe,
-  // so the wheel and the page below keep their normal scrolling.
+  // so the entry field and the page below keep their normal behaviour.
   deck.addEventListener("pointerdown", (e) => {
     const top = e.target.closest(".card__top");
     if (busy || order.length < 2 || !top || e.button > 0 || top.closest(".card").dataset.ex !== order[0]) return;
@@ -307,9 +281,9 @@
 
   // Ghost card: a blank, dashed card at the back of the stack. Pull it forward to add an exercise right where
   // the cards live. Quick-pick chips carry a preset type, so most of the time nothing needs typing, and the
-  // wheel below shows how a set will be logged for the chosen type.
+  // field below shows how a set will be logged for the chosen type.
   const SUGGEST = [["Squats", "reps"], ["Lunges", "reps"], ["Pull-ups", "reps"], ["Dips", "reps"], ["Wall sit", "time"], ["Dead hang", "time"], ["Sit-ups", "reps"], ["Burpees", "reps"], ["Side plank", "time"]];
-  let newKind = "reps", previewWheel = null;
+  let newKind = "reps", previewEntry = null;
   const ghostHtml = () => `<article class="card card--new" data-ex="${NEW}" aria-labelledby="card-new">
     <div class="card__top">
       <header class="card__head"><h2 id="card-new"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>New exercise</h2></header>
@@ -317,32 +291,32 @@
     </div>
     <form class="entry newform" id="new-form" novalidate>
       <div class="chips" id="new-chips" role="group" aria-label="Quick pick"></div>
-      <label class="entry__label" for="new-name">Name</label>
-      <input class="textfield" id="new-name" type="text" maxlength="${NAME_MAX}" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="For example, Squats" aria-describedby="err-new">
-      <div class="seg" id="new-kind" role="group" aria-label="How it is counted">
-        <button type="button" data-kind="reps" aria-pressed="true">Reps</button>
-        <button type="button" data-kind="time" aria-pressed="false">Time</button>
-      </div>
+      <wa-input id="new-name" label="Name" size="l" maxlength="${NAME_MAX}" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="For example, Squats"></wa-input>
+      <wa-radio-group id="new-kind" label="How it is counted" orientation="horizontal" value="reps">
+        <wa-radio appearance="button" value="reps">Reps</wa-radio>
+        <wa-radio appearance="button" value="time">Time</wa-radio>
+      </wa-radio-group>
       <span class="entry__label" id="lbl-new">How you will log it</span>
-      <div class="wheelbox"><div class="wheel num" id="new-preview" role="spinbutton" tabindex="0" aria-labelledby="lbl-new"></div></div>
+      <wa-number-input class="numinput" label="How you will log it" size="l" step="1" inputmode="numeric"></wa-number-input>
+      <wa-time-input class="timeinput" label="How you will log it" size="l" step="1" hour-format="24" hidden disabled></wa-time-input>
       <p class="error" id="err-new" role="alert"></p>
-      <button class="btn btn--primary" type="submit">Add exercise</button>
+      <wa-button type="submit" variant="brand" size="l">Add exercise</wa-button>
     </form>
   </article>`;
   function renderGhost() {
     if (!$("new-form")) return; // no ghost card at the exercise limit
-    const have = new Set(EXERCISES.map((e) => e.name.toLowerCase())), typed = $("new-name").value.trim().toLowerCase();
+    const have = new Set(EXERCISES.map((e) => e.name.toLowerCase())), typed = ($("new-name").value || "").trim().toLowerCase(); // value is undefined until Web Awesome has defined the input
     $("new-chips").innerHTML = SUGGEST.filter(([n]) => !have.has(n.toLowerCase())).slice(0, 6)
-      .map(([n, k]) => `<button type="button" class="chip" data-name="${esc(n)}" data-kind="${k}" aria-pressed="${typed === n.toLowerCase()}">${esc(n)}${k === "time" ? " <small>timed</small>" : ""}</button>`).join("");
-    $("new-kind").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === newKind)));
+      .map(([n, k]) => { const on = typed === n.toLowerCase(); return `<wa-button class="chip" size="s" pill variant="${on ? "brand" : "neutral"}" appearance="${on ? "accent" : "outlined"}" data-name="${esc(n)}" data-kind="${k}">${esc(n)}${k === "time" ? " <small>timed</small>" : ""}${on ? '<span class="visually-hidden"> (selected)</span>' : ""}</wa-button>`; }).join("");
+    if ($("new-kind").value !== newKind) $("new-kind").value = newKind;
   }
-  function setKind(k) { newKind = k; previewWheel.config(KINDS[k], KINDS[k].start); renderGhost(); }
+  function setKind(k) { newKind = k; previewEntry.config(KINDS[k], KINDS[k].start); renderGhost(); }
   deck.addEventListener("click", (e) => {
-    const chip = e.target.closest(".chip"), kind = e.target.closest("#new-kind button");
+    const chip = e.target.closest(".chip");
     if (chip) { $("new-name").value = chip.dataset.name; $("err-new").textContent = ""; setKind(chip.dataset.kind); }
-    else if (kind) setKind(kind.dataset.kind);
   });
   deck.addEventListener("input", (e) => { if (e.target.id === "new-name") renderGhost(); });
+  deck.addEventListener("change", (e) => { if (e.target.id === "new-kind") setKind(e.target.value); });
   // run a change inside a View Transition so the ghost card morphs into the card it became
   function morph(apply) {
     if (calm || !document.startViewTransition) { apply(); return; }
@@ -352,10 +326,12 @@
       const to = deck.querySelector(".card.is-front");
       if (to) to.style.viewTransitionName = "excard";
     });
-    t.finished.finally(() => deck.querySelectorAll(".card").forEach((c) => { c.style.viewTransitionName = ""; }));
+    // the browser aborts a transition if the page goes to the background mid-way; that is harmless, so don't let it surface as an error
+    t.ready.catch(() => {});
+    t.finished.catch(() => {}).then(() => deck.querySelectorAll(".card").forEach((c) => { c.style.viewTransitionName = ""; }));
   }
   function createExercise() {
-    const name = $("new-name").value.trim().replace(/\s+/g, " "), err = $("err-new");
+    const name = ($("new-name").value || "").trim().replace(/\s+/g, " "), err = $("err-new");
     if (!name) { err.textContent = "Pick one above or type a name."; $("new-name").focus(); return; }
     if (EXERCISES.some((x) => x.name.toLowerCase() === name.toLowerCase())) { err.textContent = "You already have an exercise with that name."; $("new-name").focus(); return; }
     if (EXERCISES.length >= MAX_EXERCISES) { err.textContent = "You can have up to " + MAX_EXERCISES + " exercises."; return; }
@@ -371,25 +347,35 @@
   }
 
   // Remove with Undo: no confirm dialog, the change is applied and a snackbar offers to take it back for a few seconds.
-  const snack = $("snack");
-  let snackTimer = 0, undoSlot = null;
-  function hideSnack() { clearTimeout(snackTimer); snack.classList.remove("on"); undoSlot = null; }
-  function showSnack(text) {
-    $("snack-text").textContent = text;
-    snack.classList.add("on");
-    clearTimeout(snackTimer);
-    snackTimer = setTimeout(hideSnack, 9000);
-  }
-  snack.addEventListener("focusin", () => clearTimeout(snackTimer)); // keyboard and screen-reader users keep the Undo
-  $("snack-undo").addEventListener("click", () => {
-    const u = undoSlot;
+  const toast = $("toast");
+  let undoItem = null, undoSlot = null;
+  function hideSnack() { if (undoItem) undoItem.hide(); undoItem = null; undoSlot = null; }
+  function showSnack(text, slot) {
     hideSnack();
-    if (!u) return;
-    state.custom.splice(Math.min(u.idx, state.custom.length), 0, u.def);
-    state.sets.push(...u.sets);
-    defineExercises();
-    render();
-  });
+    undoSlot = slot;
+    const item = document.createElement("wa-toast-item");
+    item.setAttribute("duration", "9000");
+    const row = document.createElement("div"), msg = document.createElement("span"), undo = document.createElement("wa-button");
+    row.className = "toast__row";
+    msg.textContent = text;
+    undo.setAttribute("size", "s");
+    undo.setAttribute("appearance", "outlined");
+    undo.textContent = "Undo";
+    undo.addEventListener("click", () => {
+      const u = undoSlot;
+      hideSnack();
+      if (!u) return;
+      state.custom.splice(Math.min(u.idx, state.custom.length), 0, u.def);
+      state.sets.push(...u.sets);
+      defineExercises();
+      render();
+    });
+    row.append(msg, undo);
+    item.append(row);
+    item.addEventListener("wa-after-hide", (e) => { if (e.target === item && undoItem === item) { undoItem = null; undoSlot = null; } });
+    undoItem = item;
+    toast.append(item);
+  }
   function removeExercise(id) {
     const idx = state.custom.findIndex((c) => c.id === id);
     if (idx < 0) return;
@@ -398,8 +384,7 @@
     state.sets = state.sets.filter((s) => s.exerciseId !== id);
     defineExercises();
     render();
-    undoSlot = { def, idx, sets };
-    showSnack(def.name + " removed" + (sets.length ? " with " + plural(sets.length, "set") : ""));
+    showSnack(def.name + " removed" + (sets.length ? " with " + plural(sets.length, "set") : ""), { def, idx, sets });
   }
 
   function renderHome() {
@@ -408,7 +393,6 @@
     EXERCISES.forEach((e) => {
       const f = cards[e.id], t = S.totals(state.sets, e.id), tt = t[TODAY] || 0, yt = t[yesterday] || 0;
       f.streak.innerHTML = streakHtml(n);
-      f.streak.setAttribute("aria-label", "Streak: " + plural(n, "week"));
       f.today.textContent = e.show(tt);
       f.todayBest.textContent = tt ? "Best set " + e.show(S.bestSet(state.sets, TODAY, e.id)) : "Best set -";
       f.yday.className = "figure figure--s num" + (yt ? "" : " figure--nodata");
@@ -417,7 +401,7 @@
       [f.today, f.yday].forEach((n) => n.style.setProperty("--chars", n.textContent.length));
       f.gap.textContent = !yt ? (tt ? "Nothing from yesterday to compare." : "No sets yet. Add your first set below.")
         : tt < yt ? e.show(yt - tt) + " to match yesterday." : tt === yt ? "Level with yesterday." : e.show(tt - yt) + " past yesterday.";
-      f.bar.style.setProperty("--p", yt ? Math.min(tt / yt, 1) : 0);
+      f.bar.value = Math.round((yt ? Math.min(tt / yt, 1) : 0) * 100);
       f.bar.classList.toggle("is-past", yt > 0 && tt > yt);
       const ever = S.bestEver(state.sets, e.id);
       f.allBest.textContent = ever ? "All-time best set " + e.show(ever) : "All-time best set -";
@@ -458,13 +442,13 @@
     $("ex-list").innerHTML = EXERCISES.map((e) => {
       const custom = state.custom.some((c) => c.id === e.id);
       return `<li class="row"><div class="row__text"><p class="row__title">${esc(e.name)}</p><p class="row__note">${e.kind === "time" ? "Timed" : "Counted in reps"}${custom ? "" : ", built in"}</p></div>`
-        + (custom ? `<button class="btn btn--secondary" type="button" data-remove="${e.id}" aria-label="Remove ${esc(e.name)}">Remove</button>` : "") + "</li>";
+        + (custom ? `<wa-button size="l" appearance="outlined" variant="danger" data-remove="${e.id}"><span class="visually-hidden">Remove ${esc(e.name)}</span><span aria-hidden="true">Remove</span></wa-button>` : "") + "</li>";
     }).join("");
     $("ex-hint").textContent = EXERCISES.length >= MAX_EXERCISES
       ? "You have " + MAX_EXERCISES + " exercises, the most you can keep. Remove one to add another."
       : "Add a new one from the last card on Home. An exercise's type is fixed once it is created, so remove it and add it again to change it.";
   }
-  $("ex-list").addEventListener("click", (e) => { const b = e.target.closest("button[data-remove]"); if (b) removeExercise(b.dataset.remove); });
+  $("ex-list").addEventListener("click", (e) => { const b = e.target.closest("[data-remove]"); if (b) removeExercise(b.dataset.remove); });
 
   function renderSettings() {
     renderExercises();
@@ -477,11 +461,10 @@
 
   // day sheet: lists the day's sets for every exercise; the picker chooses which exercise a new set is for
   let openDate = null, dayEx = EXERCISES[0].id;
-  $("day-ex").addEventListener("click", (e) => {
-    const b = e.target.closest("button[data-ex]");
-    if (!b) return;
-    dayEx = b.dataset.ex;
-    dayWheel.config(exById[dayEx], recent(exById[dayEx]));
+  $("day-ex").addEventListener("change", () => {
+    if (!exById[$("day-ex").value]) return;
+    dayEx = $("day-ex").value;
+    dayEntry.config(exById[dayEx], recent(exById[dayEx]));
     renderDay();
   });
   function renderDay() {
@@ -489,7 +472,7 @@
     const ex = exById[dayEx], has = (e) => state.sets.some((s) => s.date === openDate && s.exerciseId === e.id);
     $("day-title").textContent = longDate(openDate);
     $("day-note").textContent = openDate < TODAY ? "Adding a set here fills in a past day." : "";
-    $("day-ex").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.ex === ex.id)));
+    $("day-ex").value = ex.id;
     $("lbl-day").textContent = ex.entry;
     $("entry-day").dataset.date = openDate;
     const box = $("sets-day");
@@ -567,16 +550,18 @@
   }
 
   // add a set; the date is read at submit time (a real build recomputes today here too)
-  function addSet(form, wheel, ex) {
-    beatYesterday(ex, () => state.sets.push(mk(form.dataset.date, wheel.get(), ex)));
+  function addSet(form, entry, ex) {
+    const n = entry.get();
+    if (!(n >= 1)) return; // a time field left half filled
+    beatYesterday(ex, () => state.sets.push(mk(form.dataset.date, n, ex)));
     render();
   }
   deck.addEventListener("submit", (e) => {
     e.preventDefault();
     if (e.target.id === "new-form") createExercise();
-    else addSet(e.target, homeWheel[e.target.dataset.ex], e.target.dataset.ex);
+    else addSet(e.target, homeEntry[e.target.dataset.ex], e.target.dataset.ex);
   });
-  $("entry-day").addEventListener("submit", (e) => { e.preventDefault(); addSet(e.target, dayWheel, dayEx); });
+  $("entry-day").addEventListener("submit", (e) => { e.preventDefault(); addSet(e.target, dayEntry, dayEx); });
 
   // edit and delete
   let editing = null;
@@ -585,29 +570,33 @@
     if (!editing) return;
     const ex = exById[editing.exerciseId];
     $("lbl-edit").textContent = ex.entry;
-    editWheel.config(ex, editing.reps);
-    $("edit-sheet").showModal();
-    $("reps-edit").focus();
+    editEntry.config(ex, editing.reps);
+    $("edit-sheet").open = true;
   }
   document.addEventListener("click", (e) => {
     const row = e.target.closest(".sets button[data-id]");
     if (row) openEdit(row.dataset.id);
     const close = e.target.closest("[data-close]");
-    if (close) close.closest("dialog").close();
+    if (close) { const d = close.closest("wa-drawer, wa-dialog"); if (d) d.open = false; }
     const day = e.target.closest(".day[data-date]");
     if (day && !day.disabled) {
       openDate = day.dataset.date;
       dayEx = state.ex; // start on the exercise whose card is in front on Home
-      dayWheel.config(exById[dayEx], recent(exById[dayEx]));
+      dayEntry.config(exById[dayEx], recent(exById[dayEx]));
       renderDay();
-      $("day-sheet").showModal();
+      $("day-sheet").open = true;
     }
   });
-  $("day-sheet").addEventListener("close", () => { openDate = null; });
+  // a Web Awesome sheet announces when it has finished showing or hiding; only react to its own events (a select inside it emits the same names)
+  const onSheet = (id, type, fn) => $(id).addEventListener(type, (e) => { if (e.target === e.currentTarget) fn(); });
+  onSheet("day-sheet", "wa-after-hide", () => { openDate = null; });
+  onSheet("edit-sheet", "wa-after-show", () => editEntry.focus());
   $("edit-form").addEventListener("submit", (e) => {
     e.preventDefault();
-    beatYesterday(editing.exerciseId, () => { editing.reps = editWheel.get(); });
-    $("edit-sheet").close();
+    const n = editEntry.get();
+    if (!(n >= 1)) return;
+    beatYesterday(editing.exerciseId, () => { editing.reps = n; });
+    $("edit-sheet").open = false;
     render();
   });
 
@@ -618,14 +607,15 @@
     $("confirm-body").textContent = body;
     $("confirm-ok").textContent = okLabel;
     onOk = fn;
-    $("confirm-sheet").showModal();
+    $("confirm-ok").setAttribute("variant", okLabel === "Delete" ? "danger" : "brand");
+    $("confirm-sheet").open = true;
   }
-  $("confirm-ok").addEventListener("click", () => { $("confirm-sheet").close(); if (onOk) onOk(); });
+  $("confirm-ok").addEventListener("click", () => { $("confirm-sheet").open = false; if (onOk) onOk(); });
   $("edit-delete").addEventListener("click", () => {
     const target = editing;
     ask("Delete this set?", "This removes the set and updates the totals.", "Delete", () => {
       state.sets = state.sets.filter((s) => s !== target);
-      $("edit-sheet").close();
+      $("edit-sheet").open = false;
       render();
     });
   });
@@ -678,6 +668,7 @@
     }
     return d;
   }
+  $("import-btn").addEventListener("click", () => $("import-file").click());
   $("import-file").addEventListener("change", (e) => {
     const f = e.target.files[0];
     $("err-import").textContent = "";
@@ -716,9 +707,10 @@
   $("first-run").hidden = !modes.includes("first");
   $("update").hidden = !modes.includes("update");
   $("reload").addEventListener("click", () => { $("update").hidden = true; });
+  setTimeout(() => { if (!customElements.get("wa-button")) document.documentElement.classList.add("no-wa"); }, 4000);
   // first paint waits for the saved data, so an empty state can never overwrite it
   load().then(() => {
-    defineExercises(); // builds the cards from the saved exercises, each wheel on its last set
+    defineExercises(); // builds the cards from the saved exercises, each field on its last set
     render();
     route();
     // drop the old localStorage copy only once the snapshot is safely in IndexedDB
