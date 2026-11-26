@@ -170,14 +170,18 @@ wa-toast::part(stack) { margin-bottom: calc(var(--tab-h) + var(--space-md) + env
 .view--home .head { flex-wrap: wrap; }
 /* Home: a grid of exercise tiles; each opens its exercise in a sheet */
 .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm); padding-bottom: var(--space-md); }
-.tile { display: flex; flex-direction: column; justify-content: space-between; gap: var(--space-xs); min-height: 132px; min-width: 0; padding: var(--space-md); border: 0; border-radius: var(--radius-card); background: var(--grain), var(--color-paper); box-shadow: var(--shadow-card), inset 0 0 0 1px var(--color-rule); color: var(--color-ink); font: inherit; text-align: left; cursor: pointer; transition: transform var(--dur-short) var(--ease-out); }
+.tile { display: flex; flex-direction: column; justify-content: space-between; gap: var(--space-xs); min-height: 132px; min-width: 0; padding: var(--space-md); border: 0; border-radius: var(--radius-card); background: var(--grain), oklch(94.5% 0.05 var(--h, 95)); box-shadow: var(--shadow-card), inset 0 0 0 1px oklch(86% 0.07 var(--h, 95)); color: var(--color-ink); font: inherit; text-align: left; cursor: pointer; transition: transform var(--dur-short) var(--ease-out); }
 .tile:active { transform: scale(0.98); }
 .tile:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
-.tile.is-on { background: var(--grain), var(--color-accent); color: var(--color-accent-ink); }
+/* each exercise gets its own hue (pastel at rest, richer once you have logged today) */
+.tile:nth-child(8n+1) { --h: 95; } .tile:nth-child(8n+2) { --h: 250; } .tile:nth-child(8n+3) { --h: 150; } .tile:nth-child(8n+4) { --h: 22; }
+.tile:nth-child(8n+5) { --h: 320; } .tile:nth-child(8n+6) { --h: 200; } .tile:nth-child(8n+7) { --h: 60; } .tile:nth-child(8n+8) { --h: 350; }
+.tile.is-on { background: var(--grain), oklch(86% 0.13 var(--h)); box-shadow: var(--shadow-card), inset 0 0 0 1px oklch(70% 0.14 var(--h)); }
+.tile__fig { color: oklch(38% 0.14 var(--h, 95)); }
 .tile__name { font-family: var(--font-display); font-weight: var(--display-weight); font-size: var(--text-lg); line-height: 1.1; overflow-wrap: anywhere; }
 .tile__fig { font-family: var(--font-display); font-weight: var(--display-weight); font-size: var(--text-xl); line-height: 1; font-variant-numeric: lining-nums tabular-nums; }
 .tile__note { font-size: var(--text-sm); font-weight: 500; opacity: 0.8; }
-.tile--new { align-items: center; justify-content: center; background: none; border: 2px dashed var(--color-muted); box-shadow: none; color: var(--color-ink-2); }
+.tile--new { --h: 95; align-items: center; justify-content: center; background: none; border: 2px dashed var(--color-muted); box-shadow: none; color: var(--color-ink-2); }
 @media (prefers-reduced-motion: reduce) { .tile { transition: none; } }
 
 .card__sets { margin-top: var(--space-lg); }
