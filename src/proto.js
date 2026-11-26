@@ -22,7 +22,7 @@
       say: (s) => ((s >= 60 ? Math.floor(s / 60) + " min " : "") + (s % 60 ? (s % 60) + " sec" : "")).trim() },
   };
   const BUILTIN = [{ id: "pushup", name: "Push-ups", kind: "reps" }, { id: "plank", name: "Planks", kind: "time" }];
-  const MAX_EXERCISES = 8, NAME_MAX = 24, NEW = "__new"; // NEW is the ghost card, never a real exercise (ids cannot contain "_")
+  const MAX_EXERCISES = 8, NAME_MAX = 24;
   const spec = (d) => Object.assign({}, KINDS[d.kind], d);
   // a stored or imported exercise definition: a safe id, a short name, a known kind, and not a built-in id
   const validDef = (d) => !!d && typeof d.id === "string" && /^[a-z0-9-]{1,40}$/.test(d.id) && !BUILTIN.some((b) => b.id === d.id)
@@ -106,15 +106,12 @@
     };
   }
 
-  // Home deck: one card per exercise
-  const deck = $("deck"), dots = $("dots");
+  // Home: a grid of tiles, one per exercise. A tap opens that exercise in a bottom sheet (the log, today's sets and records).
+  const tiles = $("tiles");
   // 1 second to 2:46:39 (9,999 seconds, the most a set may hold); required, so a half-filled field blocks Add set
   const TIME_INPUT = '<wa-time-input class="timeinput" label="Time in this set" size="l" step="1" hour-format="24" min="00:00:01" max="02:46:39" required></wa-time-input>';
   const NUMBER_INPUT = '<wa-number-input class="numinput" label="Reps in this set" size="l" min="1" max="9999" step="1" inputmode="numeric" enterkeyhint="done" required></wa-number-input>';
-  const cardHtml = (e) => `<article class="card" data-ex="${e.id}" aria-labelledby="card-${e.id}">
-    <div class="card__top">
-    <header class="card__head"><h2 id="card-${e.id}">${esc(e.name)}</h2><wa-badge class="streak" variant="danger" pill data-f="streak"></wa-badge></header>
-    <div class="pear">
+  const detailHtml = (e) => `<div class="pear">
       <div class="beat opens">
         <div class="beat__today"><p class="label">Today</p><p class="figure num" data-f="today">0</p><p class="label num" data-f="todayBest"></p></div>
         <div class="beat__yday"><p class="label">Yesterday</p><p class="figure figure--s num" data-f="yday"></p><p class="label num" data-f="ydayBest"></p></div>
@@ -124,226 +121,113 @@
       <p class="label num pear__ever" data-f="allBest"></p>
       <p class="label num pear__ever" data-f="allDay"></p>
     </div>
-    </div>
-    <form class="entry" data-ex="${e.id}" data-date="">
-      <span class="entry__label" id="lbl-${e.id}">${e.entry}</span>
+    <form class="entry" data-date="">
+      <span class="entry__label">${e.entry}</span>
       <div class="entry__row">
         ${e.kind === "time" ? TIME_INPUT : NUMBER_INPUT}
         <wa-button type="submit" variant="brand" size="l">Add set</wa-button>
       </div>
     </form>
-    <section class="card__sets" aria-label="Today's ${esc(e.name)} sets"><h3>Today&rsquo;s sets</h3><ul class="sets" data-f="sets"></ul></section>
-  </article>`;
-  let cards = {}, homeEntry = {};
+    <section class="card__sets" aria-label="Today's ${esc(e.name)} sets"><h3>Today&rsquo;s sets</h3><ul class="sets" data-f="sets"></ul></section>`;
+  let cur = null, curEntry = null; // the exercise open in the sheet: its fields, and its entry control
   const dayEntry = makeEntry($("entry-day"), EXERCISES[0], EXERCISES[0].start);
   const editEntry = makeEntry($("edit-form"), EXERCISES[0], EXERCISES[0].start);
   const recent = (e) => { const l = state.sets.filter((s) => s.exerciseId === e.id).pop(); return l ? l.reps : e.start; };
-  // (re)build the cards, dots, entry fields and the day sheet's exercise picker from EXERCISES
-  function buildDeck() {
-    const ids = [...EXERCISES.map((e) => e.id), ...(EXERCISES.length < MAX_EXERCISES ? [NEW] : [])]; // no ghost card once you are at the limit
-    deck.innerHTML = EXERCISES.map(cardHtml).join("") + (ids.includes(NEW) ? ghostHtml() : "");
-    dots.innerHTML = ids.map((id, i) => id === NEW
-      ? `<button type="button" class="dot--new" data-i="${i}" data-id="${NEW}" aria-label="New exercise"></button>`
-      : `<button type="button" data-i="${i}" data-id="${id}" aria-label="${esc(exById[id].name)}"></button>`).join("");
-    $("day-ex").innerHTML = EXERCISES.map((e) => `<wa-option value="${e.id}">${esc(e.name)}</wa-option>`).join("");
-    cards = {}; homeEntry = {};
-    EXERCISES.forEach((e) => {
-      const el = deck.querySelector(`article[data-ex="${e.id}"]`), f = { form: el.querySelector("form") };
-      el.querySelectorAll("[data-f]").forEach((n) => { f[n.dataset.f] = n; });
-      cards[e.id] = f;
-      homeEntry[e.id] = makeEntry(f.form, e, recent(e)); // starts on the last set, a likely repeat
-    });
-    previewEntry = ids.includes(NEW) ? makeEntry($("new-form"), KINDS[newKind], KINDS[newKind].start) : null;
-    order = [state.ex, ...ids.filter((id) => id !== state.ex)]; // the front card stays in front, the ghost card goes last
-    layout();
+  function openEx(id) {
+    const e = exById[id];
+    if (!e) return;
+    state.ex = id; // the day sheet starts on the exercise you last opened
+    $("ex-name").textContent = e.name;
+    $("ex-body").innerHTML = detailHtml(e);
+    cur = { id, form: $("ex-body").querySelector("form") };
+    $("ex-body").querySelectorAll("[data-f]").forEach((n) => { cur[n.dataset.f] = n; });
+    curEntry = makeEntry(cur.form, e, recent(e)); // starts on the last set, a likely repeat
+    renderDetail();
+    $("ex-sheet").open = true;
   }
+  function renderDetail() {
+    if (!cur) return;
+    const e = exById[cur.id], f = cur, t = S.totals(state.sets, e.id), tt = t[TODAY] || 0, yt = t[yesterday] || 0;
+    f.today.textContent = e.show(tt);
+    f.todayBest.textContent = tt ? "Best set " + e.show(S.bestSet(state.sets, TODAY, e.id)) : "Best set -";
+    f.yday.className = "figure figure--s num" + (yt ? "" : " figure--nodata");
+    f.yday.textContent = yt ? e.show(yt) : "No data";
+    f.ydayBest.textContent = yt ? "Best set " + e.show(S.bestSet(state.sets, yesterday, e.id)) : "";
+    [f.today, f.yday].forEach((n) => n.style.setProperty("--chars", n.textContent.length));
+    f.gap.textContent = !yt ? (tt ? "Nothing from yesterday to compare." : "No sets yet. Add your first set below.")
+      : tt < yt ? e.show(yt - tt) + " to match yesterday." : tt === yt ? "Level with yesterday." : e.show(tt - yt) + " past yesterday.";
+    f.bar.value = Math.round((yt ? Math.min(tt / yt, 1) : 0) * 100);
+    f.bar.classList.toggle("is-past", yt > 0 && tt > yt);
+    const ever = S.bestEver(state.sets, e.id);
+    f.allBest.textContent = ever ? "All-time best set " + e.show(ever) : "All-time best set -";
+    const bestDay = S.bestDay(t); // t = this exercise's total for each day, so this is its biggest day
+    f.allDay.textContent = bestDay ? "All-time best day " + e.show(bestDay) : "All-time best day -";
+    f.form.dataset.date = TODAY;
+    setsList(f.sets, TODAY, "No sets yet today. Enter your first set above.", e);
+  }
+  function renderTiles() {
+    tiles.innerHTML = EXERCISES.map((e) => {
+      const tt = S.totals(state.sets, e.id)[TODAY] || 0, ever = S.bestEver(state.sets, e.id);
+      return `<button type="button" class="tile${tt ? " is-on" : ""}" data-ex="${e.id}" aria-label="${esc(e.name)}, ${tt ? e.say(tt) + " today" : "nothing today"}">`
+        + `<span class="tile__name">${esc(e.name)}</span><span class="tile__fig num">${e.show(tt)}</span>`
+        + `<span class="tile__note num">${ever ? "Best set " + e.show(ever) : "No sets yet"}</span></button>`;
+    }).join("") + (EXERCISES.length < MAX_EXERCISES
+      ? `<button type="button" class="tile tile--new" data-new><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg><span class="tile__name">New exercise</span></button>` : "");
+  }
+  tiles.addEventListener("click", (e) => {
+    const b = e.target.closest(".tile");
+    if (!b) return;
+    if (b.hasAttribute("data-new")) openNew(); else openEx(b.dataset.ex);
+  });
+  $("ex-sheet").addEventListener("wa-after-hide", (e) => { if (e.target === e.currentTarget) { cur = null; curEntry = null; $("ex-body").innerHTML = ""; } });
+  $("ex-body").addEventListener("submit", (e) => { e.preventDefault(); addSet(e.target, curEntry, cur.id); });
+
   // apply state.custom: rebuild everything that lists exercises
   function defineExercises() {
     EXERCISES = [...BUILTIN, ...state.custom].map(spec);
     exById = Object.fromEntries(EXERCISES.map((e) => [e.id, e]));
     if (!exById[state.ex]) state.ex = EXERCISES[0].id;
     if (!exById[dayEx]) dayEx = EXERCISES[0].id;
-    buildDeck();
+    $("day-ex").innerHTML = EXERCISES.map((e) => `<wa-option value="${e.id}">${esc(e.name)}</wa-option>`).join("");
   }
 
-  const syncDots = () => dots.querySelectorAll("button").forEach((b) => b.setAttribute("aria-current", String(b.dataset.id === order[0])));
-
-  // Card stack, shuffled like a deck. `order` lists exercise ids front to back; a card's depth is its index.
-  // Swipe the top (yellow) part of the front card up or down: it slides out, tucks in behind the others,
-  // and the next card comes forward. The cards behind stay stacked, their top edges showing above the
-  // front card. Dots, the arrow keys and a tap on that strip of edges do the same.
-  const PEEK = 14, SHRINK = 0.05, FAR = 70; // px of each card showing above, scale lost per level, drag distance that counts as a swipe
-  let order = EXERCISES.map((e) => e.id), busy = false, drag = null;
-  const cardEl = (id) => deck.querySelector(`article[data-ex="${id}"]`);
-  // every card transform uses the same three functions in the same order, so the browser can blend any two smoothly
-  const tf = (y, r, s) => `translateY(${y}px) rotate(${r}deg) scale(${s})`;
-  const pose = (d) => tf(-d * PEEK, 0, 1 - d * SHRINK); // behind cards sit higher, so their top edge shows above the front card
-  const rotate = (n) => [...order.slice(n), ...order.slice(0, n)];
-  function layout(skip) {
-    order.forEach((id, d) => {
-      const el = cardEl(id);
-      if (el === skip) return;
-      el.classList.toggle("is-front", d === 0);
-      el.inert = d > 0; // cards behind can't be focused or tapped
-      el.style.transform = pose(d);
-      el.style.opacity = d > 2 ? 0 : 1; // only two cards show behind the front one
-      el.style.zIndex = order.length - d;
-      el.style.visibility = d > 2 ? "hidden" : ""; // cards further back are not drawn at all, so they hold no graphics memory
-    });
-  }
-  // dir: -1 the front card leaves upward, 1 downward. next: the new order. y0, r0: where the card is right
-  // now, so a swipe in progress carries on from the finger instead of jumping.
-  const SHUFFLE_MS = 640;
-  function shuffle(dir, next, y0 = 0, r0 = 0) {
-    const out = cardEl(order[0]);
-    order = next;
-    if (order[0] !== NEW) state.ex = order[0]; // state.ex is always a real exercise (the day sheet and Month use it)
-    syncDots();
-    out.classList.remove("is-drag");
-    deck.classList.remove("dragging");
-    if (calm) { layout(); return; }
-    busy = true;
-    // The old front card makes one continuous move: it eases out to a stop past the swipe, then eases back and
-    // settles behind the stack. It is at rest at the turn-around, so there is no sudden reversal. Only transform
-    // and opacity move, and it is one animation instead of two timed steps.
-    const depth = order.indexOf(out.dataset.ex), peakY = dir * Math.max(130, Math.abs(y0) + 40), top = order.length + 1;
-    layout(out); // the other cards step forward on their own transitions
-    out.style.transition = "none"; // a CSS transition would override the animation below
-    out.inert = true;
-    out.style.opacity = depth > 2 ? 0 : 1;
-    out.style.transform = pose(depth); // the end state, set up front so nothing flashes when the animation ends
-    out.style.zIndex = order.length - depth;
-    const peak = tf(peakY, dir * -4, 1.03);
-    const move = out.animate([
-      { transform: tf(y0, r0, 1), zIndex: top, easing: "cubic-bezier(0.2, 0.9, 0.3, 1)" },
-      { transform: peak, zIndex: top, offset: 0.4, easing: "linear" },
-      { transform: peak, zIndex: out.style.zIndex, offset: 0.401, easing: "cubic-bezier(0.5, 0, 0.2, 1)" }, // goes behind at the turn-around
-      { transform: pose(depth), zIndex: out.style.zIndex },
-    ], { duration: SHUFFLE_MS });
-    setTimeout(() => out.classList.remove("is-front"), SHUFFLE_MS * 0.4); // its contents fade once it is going behind
-    const done = () => {
-      out.style.transition = ""; out.classList.remove("is-front"); busy = false;
-    };
-    move.onfinish = done;
-    move.oncancel = done;
-  }
-  const step = (dir) => { if (!busy && order.length > 1) shuffle(-dir, dir > 0 ? rotate(1) : rotate(order.length - 1)); };
-  function goTo(id) { const i = order.indexOf(id); if (i > 0 && !busy) shuffle(-1, rotate(i)); }
-  dots.addEventListener("click", (e) => { const b = e.target.closest("button[data-i]"); if (b) goTo(b.dataset.id); });
-  deck.addEventListener("keydown", (e) => {
-    if (e.target !== deck) return;
-    const n = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
-    if (n) { e.preventDefault(); step(n); }
-  });
-  // a tap on the strip of card edges above the front card brings the next one forward
-  deck.addEventListener("click", (e) => { if (e.target === deck) step(1); });
-
-  // swiping: touch and mouse. Only the top part of the front card (title and yellow panel) takes the swipe,
-  // so the entry field and the page below keep their normal behaviour.
-  deck.addEventListener("pointerdown", (e) => {
-    const top = e.target.closest(".card__top");
-    if (busy || order.length < 2 || !top || e.button > 0 || top.closest(".card").dataset.ex !== order[0]) return;
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dy: 0, v: 0, t: performance.now(), on: false, el: top.closest(".card") };
-  });
-  deck.addEventListener("pointermove", (e) => {
-    if (!drag || e.pointerId !== drag.id) return;
-    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (!drag.on) {
-      if (Math.abs(dy) < 8 || Math.abs(dy) < Math.abs(dx)) return;
-      drag.on = true;
-      drag.el.setPointerCapture(e.pointerId);
-      drag.el.classList.add("is-drag");
-      deck.classList.add("dragging");
-    }
-    const now = performance.now();
-    drag.v = (dy - drag.dy) / Math.max(1, now - drag.t);
-    drag.dy = dy; drag.t = now;
-    drag.el.style.transform = tf(dy, dy * -0.012, 1);
-    const p = Math.min(Math.abs(dy) / (FAR * 1.5), 1); // the cards behind rise toward the front as you drag
-    order.forEach((id, d) => { if (d > 0) cardEl(id).style.transform = pose(Math.max(d - p, 0)); });
-  });
-  function endDrag() {
-    if (!drag) return;
-    const { on, dy, v, el } = drag;
-    drag = null;
-    if (!on) return;
-    el.classList.remove("is-drag");
-    deck.classList.remove("dragging");
-    if (Math.abs(dy) > FAR || (Math.abs(v) > 0.5 && Math.abs(dy) > 25)) shuffle(dy < 0 ? -1 : 1, rotate(1), dy, dy * -0.012);
-    else { // not far enough: it springs back, with a little overshoot
-      el.style.transition = "transform 0.5s cubic-bezier(0.2, 1.3, 0.4, 1)";
-      layout();
-      setTimeout(() => { el.style.transition = ""; }, 520);
-    }
-  }
-  deck.addEventListener("pointerup", endDrag);
-  deck.addEventListener("pointercancel", endDrag);
-
-  // Ghost card: a blank, dashed card at the back of the stack. Pull it forward to add an exercise right where
-  // the cards live. Quick-pick chips carry a preset type, so most of the time nothing needs typing, and the
+  // New exercise sheet. Quick-pick chips carry a preset type, so most of the time nothing needs typing, and the
   // field below shows how a set will be logged for the chosen type.
   const SUGGEST = [["Squats", "reps"], ["Lunges", "reps"], ["Pull-ups", "reps"], ["Dips", "reps"], ["Wall sit", "time"], ["Dead hang", "time"], ["Sit-ups", "reps"], ["Burpees", "reps"], ["Side plank", "time"]];
-  let newKind = "reps", previewEntry = null;
-  const ghostHtml = () => `<article class="card card--new" data-ex="${NEW}" aria-labelledby="card-new">
-    <div class="card__top">
-      <header class="card__head"><h2 id="card-new"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>New exercise</h2></header>
-      <p class="ghost__lead">Pick one, or name your own.</p>
-    </div>
-    <form class="entry newform" id="new-form" novalidate>
-      <div class="chips" id="new-chips" role="group" aria-label="Quick pick"></div>
-      <wa-input id="new-name" label="Name" size="l" maxlength="${NAME_MAX}" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="For example, Squats"></wa-input>
-      <wa-radio-group id="new-kind" label="How it is counted" orientation="horizontal" value="reps">
-        <wa-radio appearance="button" value="reps">Reps</wa-radio>
-        <wa-radio appearance="button" value="time">Time</wa-radio>
-      </wa-radio-group>
-      <span class="entry__label" id="lbl-new">How you will log it</span>
-      <wa-number-input class="numinput" label="How you will log it" size="l" step="1" inputmode="numeric"></wa-number-input>
-      <wa-time-input class="timeinput" label="How you will log it" size="l" step="1" hour-format="24" hidden disabled></wa-time-input>
-      <p class="error" id="err-new" role="alert"></p>
-      <wa-button type="submit" variant="brand" size="l">Add exercise</wa-button>
-    </form>
-  </article>`;
+  let newKind = "reps";
+  const previewEntry = makeEntry($("new-form"), KINDS.reps, KINDS.reps.start);
   function renderGhost() {
-    if (!$("new-form")) return; // no ghost card at the exercise limit
     const have = new Set(EXERCISES.map((e) => e.name.toLowerCase())), typed = ($("new-name").value || "").trim().toLowerCase(); // value is undefined until Web Awesome has defined the input
     $("new-chips").innerHTML = SUGGEST.filter(([n]) => !have.has(n.toLowerCase())).slice(0, 6)
       .map(([n, k]) => { const on = typed === n.toLowerCase(); return `<wa-button class="chip" size="s" pill variant="${on ? "brand" : "neutral"}" appearance="${on ? "accent" : "outlined"}" data-name="${esc(n)}" data-kind="${k}">${esc(n)}${k === "time" ? " <small>timed</small>" : ""}${on ? '<span class="visually-hidden"> (selected)</span>' : ""}</wa-button>`; }).join("");
     if ($("new-kind").value !== newKind) $("new-kind").value = newKind;
   }
   function setKind(k) { newKind = k; previewEntry.config(KINDS[k], KINDS[k].start); renderGhost(); }
-  deck.addEventListener("click", (e) => {
+  function openNew() {
+    $("new-name").value = "";
+    $("err-new").textContent = "";
+    setKind("reps");
+    $("new-sheet").open = true;
+  }
+  $("new-sheet").addEventListener("click", (e) => {
     const chip = e.target.closest(".chip");
     if (chip) { $("new-name").value = chip.dataset.name; $("err-new").textContent = ""; setKind(chip.dataset.kind); }
   });
-  deck.addEventListener("input", (e) => { if (e.target.id === "new-name") renderGhost(); });
-  deck.addEventListener("change", (e) => { if (e.target.id === "new-kind") setKind(e.target.value); });
-  // run a change inside a View Transition so the ghost card morphs into the card it became
-  function morph(apply) {
-    if (calm || !document.startViewTransition) { apply(); return; }
-    cardEl(NEW).style.viewTransitionName = "excard";
-    const t = document.startViewTransition(() => {
-      apply();
-      const to = deck.querySelector(".card.is-front");
-      if (to) to.style.viewTransitionName = "excard";
-    });
-    // the browser aborts a transition if the page goes to the background mid-way; that is harmless, so don't let it surface as an error
-    t.ready.catch(() => {});
-    t.finished.catch(() => {}).then(() => deck.querySelectorAll(".card").forEach((c) => { c.style.viewTransitionName = ""; }));
-  }
+  $("new-sheet").addEventListener("input", (e) => { if (e.target.id === "new-name") renderGhost(); });
+  $("new-sheet").addEventListener("change", (e) => { if (e.target.id === "new-kind") setKind(e.target.value); });
+  $("new-form").addEventListener("submit", (e) => { e.preventDefault(); createExercise(); });
   function createExercise() {
     const name = ($("new-name").value || "").trim().replace(/\s+/g, " "), err = $("err-new");
     if (!name) { err.textContent = "Pick one above or type a name."; $("new-name").focus(); return; }
     if (EXERCISES.some((x) => x.name.toLowerCase() === name.toLowerCase())) { err.textContent = "You already have an exercise with that name."; $("new-name").focus(); return; }
     if (EXERCISES.length >= MAX_EXERCISES) { err.textContent = "You can have up to " + MAX_EXERCISES + " exercises."; return; }
-    const id = "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), kind = newKind;
+    const id = "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
     hideSnack(); // an Undo for an earlier removal ends here
-    newKind = "reps";
-    morph(() => {
-      state.custom.push({ id, name, kind });
-      state.ex = id; // Home opens on the new card
-      defineExercises();
-      render();
-    });
+    state.custom.push({ id, name, kind: newKind });
+    $("new-sheet").open = false;
+    defineExercises();
+    render();
+    openEx(id); // straight to the new exercise, ready to log
   }
 
   // Remove with Undo: no confirm dialog, the change is applied and a snackbar offers to take it back for a few seconds.
@@ -387,31 +271,27 @@
     showSnack(def.name + " removed" + (sets.length ? " with " + plural(sets.length, "set") : ""), { def, idx, sets });
   }
 
+  // This week, Monday to Sunday: a tick on each day you logged anything, a ring on today, and how close you are to the weekly goal.
+  const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  const CHECK = '<svg width="16" height="16" aria-hidden="true"><use href="#check"/></svg>';
+  function renderWeek() {
+    const w = S.week(state.sets, TODAY), met = w.active >= state.goal;
+    $("week-days").innerHTML = w.days.map((d, i) => {
+      const cls = "wd" + (d.active ? " is-on" : "") + (d.today ? " is-today" : "") + (d.future ? " is-future" : "");
+      const word = d.active ? "trained" : d.today ? "not yet" : d.future ? "to come" : "no sets";
+      return `<li class="${cls}"><span class="wd__c" aria-hidden="true">${d.active ? CHECK : DAY_NAMES[i][0]}</span><span class="visually-hidden">${DAY_NAMES[i]}: ${word}</span></li>`;
+    }).join("");
+    $("week-status").textContent = met ? "Goal met: " + plural(w.active, "day") + " this week" : w.active + " of " + state.goal + " days this week";
+    $("week").classList.toggle("is-met", met);
+  }
+
   function renderHome() {
     $("home-title").textContent = longDate(TODAY);
-    const n = S.streak(state.sets, state.goal, TODAY); // one streak for all exercises, shown on every card
-    EXERCISES.forEach((e) => {
-      const f = cards[e.id], t = S.totals(state.sets, e.id), tt = t[TODAY] || 0, yt = t[yesterday] || 0;
-      f.streak.innerHTML = streakHtml(n);
-      f.today.textContent = e.show(tt);
-      f.todayBest.textContent = tt ? "Best set " + e.show(S.bestSet(state.sets, TODAY, e.id)) : "Best set -";
-      f.yday.className = "figure figure--s num" + (yt ? "" : " figure--nodata");
-      f.yday.textContent = yt ? e.show(yt) : "No data";
-      f.ydayBest.textContent = yt ? "Best set " + e.show(S.bestSet(state.sets, yesterday, e.id)) : "";
-      [f.today, f.yday].forEach((n) => n.style.setProperty("--chars", n.textContent.length));
-      f.gap.textContent = !yt ? (tt ? "Nothing from yesterday to compare." : "No sets yet. Add your first set below.")
-        : tt < yt ? e.show(yt - tt) + " to match yesterday." : tt === yt ? "Level with yesterday." : e.show(tt - yt) + " past yesterday.";
-      f.bar.value = Math.round((yt ? Math.min(tt / yt, 1) : 0) * 100);
-      f.bar.classList.toggle("is-past", yt > 0 && tt > yt);
-      const ever = S.bestEver(state.sets, e.id);
-      f.allBest.textContent = ever ? "All-time best set " + e.show(ever) : "All-time best set -";
-      const bestDay = S.bestDay(t); // t = this exercise's total for each day, so this is its biggest day
-      f.allDay.textContent = bestDay ? "All-time best day " + e.show(bestDay) : "All-time best day -";
-      f.form.dataset.date = TODAY;
-      setsList(f.sets, TODAY, "No sets yet today. Enter your first set above.", e);
-    });
-    syncDots();
-    renderGhost();
+    const n = S.streak(state.sets, state.goal, TODAY); // one streak for all exercises
+    $("streak-home").innerHTML = streakHtml(n);
+    renderWeek();
+    renderTiles();
+    renderDetail();
   }
 
   // month view: one calendar for every exercise. A day is active if any set was logged,
@@ -437,7 +317,7 @@
     $("legend-note").textContent = grid.best ? "Shaded by sets done. Your busiest day: " + plural(grid.best, "set") + "." : "Shading starts after your first set.";
   }
 
-  // Settings: the list of exercises. Adding happens on the ghost card on Home; removing is here, with Undo.
+  // Settings: the list of exercises. Adding happens on the New exercise tile on Home; removing is here, with Undo.
   function renderExercises() {
     $("ex-list").innerHTML = EXERCISES.map((e) => {
       const custom = state.custom.some((c) => c.id === e.id);
@@ -446,7 +326,7 @@
     }).join("");
     $("ex-hint").textContent = EXERCISES.length >= MAX_EXERCISES
       ? "You have " + MAX_EXERCISES + " exercises, the most you can keep. Remove one to add another."
-      : "Add a new one from the last card on Home. An exercise's type is fixed once it is created, so remove it and add it again to change it.";
+      : "Add a new one with the New exercise tile on Home. An exercise's type is fixed once it is created, so remove it and add it again to change it.";
   }
   $("ex-list").addEventListener("click", (e) => { const b = e.target.closest("[data-remove]"); if (b) removeExercise(b.dataset.remove); });
 
@@ -530,37 +410,42 @@
       if (age < 1400 || live) confettiRaf = requestAnimationFrame(frame);
     })(t0);
   }
-  function celebrate(ex, now, target) {
+  function celebrate(title, sub) {
     stopCheer();
-    const msg = ex.name + ": " + ex.show(now) + " beats yesterday's " + ex.show(target) + ".";
-    $("cheer-sub").textContent = msg;
+    $("cheer-title").textContent = title;
+    $("cheer-sub").textContent = sub;
     $("cheer-live").textContent = "";
-    setTimeout(() => { $("cheer-live").textContent = "Congratulations, champ! " + msg; }, 50); // a change after the last one, so it is announced
+    setTimeout(() => { $("cheer-live").textContent = title + " " + sub; }, 50); // a change after the last one, so it is announced
     cheer.classList.add("on");
     try { cheer.showPopover(); } catch (x) { /* falls back to plain z-order */ }
     if (!calm) confetti();
     cheerTimer = setTimeout(stopCheer, 4200);
   }
-  // runs a change to today's sets and celebrates if it takes the total from at most yesterday's to above it
-  function beatYesterday(exId, change) {
-    const total = (d) => S.totals(state.sets, exId)[d] || 0, y = total(yesterday), before = total(TODAY);
+  // Runs a change to today's sets and celebrates what it earned. At most one celebration per change, the biggest first:
+  // a personal best (one set, or a whole day), then reaching the weekly goal, then beating yesterday's total.
+  // Each fires only on the change that crosses the line, so more sets after it stay quiet, and backfilling a past day never celebrates.
+  function track(exId, date, change) {
+    if (date !== TODAY) { change(); return; }
+    const snap = () => {
+      const t = S.totals(state.sets, exId);
+      return { bestSet: S.bestEver(state.sets, exId), today: t[TODAY] || 0, priorDay: Math.max(0, ...Object.entries(t).filter(([d]) => d !== TODAY).map(([, v]) => v)), yday: t[yesterday] || 0, days: S.week(state.sets, TODAY).active };
+    };
+    const a = snap();
     change();
-    const after = total(TODAY);
-    if (y > 0 && before <= y && after > y) celebrate(exById[exId], after, y);
+    const b = snap(), ex = exById[exId];
+    if (a.bestSet > 0 && b.bestSet > a.bestSet) celebrate("New personal best!", ex.name + ": " + ex.show(b.bestSet) + " in one set, up from " + ex.show(a.bestSet) + ".");
+    else if (a.priorDay > 0 && a.today <= a.priorDay && b.today > a.priorDay) celebrate("New personal best!", ex.name + ": " + ex.show(b.today) + " in one day, up from " + ex.show(a.priorDay) + ".");
+    else if (a.days < state.goal && b.days >= state.goal) celebrate("Weekly goal hit!", plural(b.days, "active day") + " this week. Streak: " + plural(S.streak(state.sets, state.goal, TODAY), "week") + ".");
+    else if (a.yday > 0 && a.today <= a.yday && b.today > a.yday) celebrate("Congratulations, champ!", ex.name + ": " + ex.show(b.today) + " beats yesterday's " + ex.show(a.yday) + ".");
   }
 
   // add a set; the date is read at submit time (a real build recomputes today here too)
   function addSet(form, entry, ex) {
     const n = entry.get();
     if (!(n >= 1)) return; // a time field left half filled
-    beatYesterday(ex, () => state.sets.push(mk(form.dataset.date, n, ex)));
+    track(ex, form.dataset.date, () => state.sets.push(mk(form.dataset.date, n, ex)));
     render();
   }
-  deck.addEventListener("submit", (e) => {
-    e.preventDefault();
-    if (e.target.id === "new-form") createExercise();
-    else addSet(e.target, homeEntry[e.target.dataset.ex], e.target.dataset.ex);
-  });
   $("entry-day").addEventListener("submit", (e) => { e.preventDefault(); addSet(e.target, dayEntry, dayEx); });
 
   // edit and delete
@@ -595,7 +480,7 @@
     e.preventDefault();
     const n = editEntry.get();
     if (!(n >= 1)) return;
-    beatYesterday(editing.exerciseId, () => { editing.reps = n; });
+    track(editing.exerciseId, editing.date, () => { editing.reps = n; });
     $("edit-sheet").open = false;
     render();
   });
@@ -697,7 +582,6 @@
   // tabs, from the URL hash
   function route() {
     const v = ["home", "month", "settings"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "home";
-    if (v === "home") layout(); // place the stack while Home is still hidden, so nothing animates
     ["home", "month", "settings"].forEach((n) => { $("view-" + n).hidden = n !== v; });
     document.querySelectorAll(".tabs a").forEach((a) => { if (a.dataset.tab === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
     scrollTo(0, 0);
@@ -710,7 +594,7 @@
   setTimeout(() => { if (!customElements.get("wa-button")) document.documentElement.classList.add("no-wa"); }, 4000);
   // first paint waits for the saved data, so an empty state can never overwrite it
   load().then(() => {
-    defineExercises(); // builds the cards from the saved exercises, each field on its last set
+    defineExercises();
     render();
     route();
     // drop the old localStorage copy only once the snapshot is safely in IndexedDB

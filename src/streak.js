@@ -64,6 +64,17 @@
     while (cells.length % 7) cells.push({ date: null });
     return { cells, best };
   }
-  const api = { toN, toS, totals, counts, bestSet, bestEver, bestDay, level, streak, monthCells };
+  // The week that contains today, Monday to Sunday: for each day whether any exercise was logged, and how many days were.
+  function week(sets, today) {
+    const t = counts(sets), start = weekStart(toN(today)), todayN = toN(today), days = [];
+    let active = 0;
+    for (let i = 0; i < 7; i++) {
+      const n = start + i, date = toS(n), on = (t[date] || 0) > 0;
+      if (on) active++;
+      days.push({ date, active: on, today: n === todayN, future: n > todayN });
+    }
+    return { days, active };
+  }
+  const api = { toN, toS, totals, counts, bestSet, bestEver, bestDay, level, streak, monthCells, week };
   if (typeof module !== "undefined") module.exports = api; else root.Streak = api;
 })(this);

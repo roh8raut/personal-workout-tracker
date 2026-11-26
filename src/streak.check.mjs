@@ -60,4 +60,17 @@ const ever = [set("2026-01-05", 25), set("2026-02-12", 60), set("2026-02-12", 40
 assert.equal(S.bestEver(ever), 60);
 assert.equal(S.bestEver(ever, "plank"), 200);
 assert.equal(S.bestEver([], "plank"), 0);
+// The week strip: Monday to Sunday around today, counting days with any set of any exercise
+const wkSets = [set("2026-02-09", 10), set("2026-02-11", 10), set("2026-02-11", 50, "plank"), set("2026-02-02", 10), set("2026-02-16", 10)]; // the last two are in other weeks
+let thisWeek = S.week(wkSets, "2026-02-12"); // a Thursday
+assert.deepEqual(thisWeek.days.map((d) => d.date), ["2026-02-09", "2026-02-10", "2026-02-11", "2026-02-12", "2026-02-13", "2026-02-14", "2026-02-15"]);
+assert.deepEqual(thisWeek.days.map((d) => d.active), [true, false, true, false, false, false, false]);
+assert.equal(thisWeek.active, 2);
+assert.deepEqual(thisWeek.days.map((d) => d.today), [false, false, false, true, false, false, false]);
+assert.deepEqual(thisWeek.days.map((d) => d.future), [false, false, false, false, true, true, true]);
+thisWeek = S.week(wkSets, "2026-02-15"); // Sunday: still the same week, nothing is in the future
+assert.equal(thisWeek.days[0].date, "2026-02-09"); assert.ok(thisWeek.days[6].today && thisWeek.days.every((d) => !d.future));
+thisWeek = S.week(wkSets, "2026-02-16"); // Monday starts a new week, and only that day's set counts
+assert.equal(thisWeek.days[0].date, "2026-02-16"); assert.equal(thisWeek.active, 1);
+assert.equal(S.week([], "2026-02-12").active, 0);
 console.log("streak checks pass");

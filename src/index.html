@@ -10,11 +10,12 @@
 <!-- Web Awesome 3.15.0 (pinned): the theme tokens, then the loader, which fetches each component the first time it appears on the page -->
 <link rel="stylesheet" href="https://ka-f.webawesome.com/webawesome@3.15.0/styles/themes/default.css">
 <script type="module" src="https://ka-f.webawesome.com/webawesome@3.15.0/webawesome.loader.js"></script>
-<link rel="stylesheet" href="app.css?v=28">
+<link rel="stylesheet" href="app.css?v=31">
 </head>
 <body>
 <svg width="0" height="0" aria-hidden="true" focusable="false">
   <symbol id="flame" viewBox="0 0 24 24"><path d="M13 2c1 3.5-.5 5.5-2 7.5-1 1.3-2 2.7-2 4.5 0 1 .3 1.8.9 2.5C8 16 7 14.5 7 13c-1.6 1.6-3 3.4-3 5.5C4 21 7.6 23 12 23s8-2 8-5c0-3.5-2.5-5.8-4-7.5-.8-.9-1.3-2.2-1.3-3.5-.9.7-1.6 1.6-2 2.7C13.2 8 14 5 13 2z" fill="currentColor"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="chev-l" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.5"/></symbol>
   <symbol id="chev-r" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.5"/></symbol>
 </svg>
@@ -32,11 +33,17 @@
     <section class="view view--home" id="view-home" aria-labelledby="home-title">
       <header class="head">
         <h1 id="home-title"></h1>
-        <nav class="dots" id="dots" aria-label="Exercises"></nav>
       </header>
       <p class="notice" id="first-run" hidden>Install to Home Screen first, then log. Sets saved in the browser tab may not appear in the installed app.</p>
-      <!-- one card per exercise, built from EXERCISES in proto.js -->
-      <div class="deck" id="deck" role="region" aria-label="Exercise cards. Swipe the top card up or down, or use the arrow keys." tabindex="0"></div>
+      <section class="week" id="week" aria-label="This week">
+        <div class="week__top">
+          <wa-badge class="streak" id="streak-home" variant="danger" pill></wa-badge>
+          <p class="week__status" id="week-status"></p>
+        </div>
+        <ol class="week__days" id="week-days"></ol>
+      </section>
+      <!-- one tile per exercise, built from EXERCISES in proto.js -->
+      <div class="tiles" id="tiles"></div>
     </section>
 
 
@@ -119,6 +126,29 @@
   </nav>
 </div>
 
+<wa-drawer id="ex-sheet" placement="bottom" light-dismiss>
+  <span slot="label" id="ex-name"></span>
+  <div id="ex-body"></div>
+</wa-drawer>
+
+<wa-drawer id="new-sheet" placement="bottom" light-dismiss>
+  <span slot="label">New exercise</span>
+  <p class="ghost__lead">Pick one, or name your own.</p>
+  <form class="entry newform" id="new-form" novalidate>
+    <div class="chips" id="new-chips" role="group" aria-label="Quick pick"></div>
+    <wa-input id="new-name" label="Name" size="l" maxlength="24" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="For example, Squats"></wa-input>
+    <wa-radio-group id="new-kind" label="How it is counted" orientation="horizontal" value="reps">
+      <wa-radio appearance="button" value="reps">Reps</wa-radio>
+      <wa-radio appearance="button" value="time">Time</wa-radio>
+    </wa-radio-group>
+    <span class="entry__label" id="lbl-new">How you will log it</span>
+    <wa-number-input class="numinput" label="How you will log it" size="l" step="1" inputmode="numeric"></wa-number-input>
+    <wa-time-input class="timeinput" label="How you will log it" size="l" step="1" hour-format="24" hidden disabled></wa-time-input>
+    <p class="error" id="err-new" role="alert"></p>
+    <wa-button type="submit" variant="brand" size="l">Add exercise</wa-button>
+  </form>
+</wa-drawer>
+
 <wa-drawer id="day-sheet" placement="bottom" light-dismiss>
   <span slot="label" id="day-title"></span>
   <p class="note" id="day-note"></p>
@@ -165,14 +195,14 @@
   <div class="cheer__msg">
     <div class="cheer__card">
       <svg class="cheer__flame" width="44" height="44" aria-hidden="true"><use href="#flame"/></svg>
-      <p class="cheer__big">Congratulations, champ!</p>
+      <p class="cheer__big" id="cheer-title">Congratulations, champ!</p>
       <p class="cheer__sub" id="cheer-sub"></p>
     </div>
   </div>
 </div>
 <p class="visually-hidden" id="cheer-live" role="status"></p>
 
-<script src="streak.js?v=28"></script>
-<script src="proto.js?v=28"></script>
+<script src="streak.js?v=31"></script>
+<script src="proto.js?v=31"></script>
 </body>
 </html>

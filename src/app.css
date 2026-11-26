@@ -1,7 +1,7 @@
 /* Hum theme (pear yellow, signal red, Chillax) on the Web Awesome design system.
  * Web Awesome supplies the controls (buttons, sheets, inputs, toast, badges, progress); this file maps the Hum
  * colours, font and roundness onto its design tokens, and styles what Web Awesome has no component for:
- * the card stack, the month grid and the celebration. */
+ * the tile grid, the month grid and the celebration. */
 @import url("./tokens.css");
 @import url("./base.css");
 
@@ -168,35 +168,23 @@ wa-toast::part(stack) { margin-bottom: calc(var(--tab-h) + var(--space-md) + env
 
 .view--home h1 { font-size: var(--text-xl); }
 .view--home .head { flex-wrap: wrap; }
-.dots { display: flex; margin-left: auto; }
-.dots button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; background: none; cursor: pointer; }
-.dots button::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--color-muted); opacity: 0.45; transition: width var(--dur-short) var(--ease-out), height var(--dur-short) var(--ease-out), opacity var(--dur-short) var(--ease-out); }
-.dots button[aria-current="true"]::after { width: 14px; height: 14px; background: var(--color-ink); opacity: 1; }
-.dots button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; border-radius: 50%; }
-.dots .dot--new::after { content: "+"; display: grid; place-items: center; width: 14px; height: 14px; border-radius: 0; background: none; color: var(--color-muted); font: 700 20px/1 var(--font-display); opacity: 0.8; }
-.dots .dot--new[aria-current="true"]::after { background: none; color: var(--color-ink); opacity: 1; }
+/* Home: a grid of exercise tiles; each opens its exercise in a sheet */
+.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm); padding-bottom: var(--space-md); }
+.tile { display: flex; flex-direction: column; justify-content: space-between; gap: var(--space-xs); min-height: 132px; min-width: 0; padding: var(--space-md); border: 0; border-radius: var(--radius-card); background: var(--grain), var(--color-paper); box-shadow: var(--shadow-card), inset 0 0 0 1px var(--color-rule); color: var(--color-ink); font: inherit; text-align: left; cursor: pointer; transition: transform var(--dur-short) var(--ease-out); }
+.tile:active { transform: scale(0.98); }
+.tile:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.tile.is-on { background: var(--grain), var(--color-accent); color: var(--color-accent-ink); }
+.tile__name { font-family: var(--font-display); font-weight: var(--display-weight); font-size: var(--text-lg); line-height: 1.1; overflow-wrap: anywhere; }
+.tile__fig { font-family: var(--font-display); font-weight: var(--display-weight); font-size: var(--text-xl); line-height: 1; font-variant-numeric: lining-nums tabular-nums; }
+.tile__note { font-size: var(--text-sm); font-weight: 500; opacity: 0.8; }
+.tile--new { align-items: center; justify-content: center; background: none; border: 2px dashed var(--color-muted); box-shadow: none; color: var(--color-ink-2); }
+@media (prefers-reduced-motion: reduce) { .tile { transition: none; } }
 
-/* The cards share one grid cell, so they stack, and the stack is as tall as the tallest card (nothing is clipped).
-   proto.js poses each card by its depth. The padding above is where the cards behind show their top edges. */
-.deck { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); padding: calc(var(--space-lg) + var(--space-xs)) 0 var(--space-md); outline: none; }
-.deck:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: var(--radius-card); }
-.card { grid-area: 1 / 1; box-sizing: border-box; padding: var(--space-md) var(--space-md) var(--space-lg); border-radius: var(--radius-card); background: var(--grain), var(--color-paper); box-shadow: var(--shadow-card), inset 0 0 0 1px var(--color-rule); transform-origin: 50% 0; will-change: transform; transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s var(--ease-out), visibility 0.3s; }
-.card > * { transition: opacity 0.25s var(--ease-out); }
-.card:not(.is-front) > * { opacity: 0; } /* a card behind shows only its edge */
-.card.is-drag { cursor: grabbing; }
-.deck.dragging .card { transition: none; }
-.card__top { touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
-@media (prefers-reduced-motion: reduce) { .card { transition: opacity 0.2s linear; } }
-.card__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); padding-bottom: var(--space-sm); }
-.card .entry { margin-top: var(--space-md); }
 .card__sets { margin-top: var(--space-lg); }
 .card__sets h3 { font-size: var(--text-lg); line-height: 1.1; }
 .pear__ever { margin-top: var(--space-sm); font-weight: 600; }
 .pear__ever + .pear__ever { margin-top: var(--space-2xs); }
 
-/* Ghost card: a dashed, blank card at the back of the stack; only its dashed edge shows until it is pulled forward */
-.card--new { background: color-mix(in oklab, var(--color-paper) 60%, transparent); border: 2px dashed var(--color-muted); box-shadow: none; }
-.card--new .card__head h2 { display: flex; align-items: center; gap: var(--space-xs); }
 .ghost__lead { margin: 0 0 var(--space-xs); color: var(--color-ink-2); }
 .newform { margin-top: var(--space-sm); }
 .newform .entry__label { margin-top: var(--space-sm); }
@@ -205,9 +193,6 @@ wa-toast::part(stack) { margin-bottom: calc(var(--tab-h) + var(--space-md) + env
 .chips { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
 .chip small { font-size: var(--text-xs); font-weight: 500; opacity: 0.7; }
 
-/* the ghost card morphs into the new card */
-::view-transition-group(excard) { animation-duration: 0.5s; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
-::view-transition-group(root) { animation-duration: 0.3s; }
 
 /* celebration: full-screen confetti and a banner, shown for about four seconds */
 .cheer { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; overflow: hidden; pointer-events: none; display: none; color: inherit; }
@@ -233,3 +218,14 @@ wa-toast::part(stack) { margin-bottom: calc(var(--tab-h) + var(--space-md) + env
 .timeinput, .numinput { flex: 1 1 auto; min-width: 0; }
 .timeinput::part(form-control-label), .numinput::part(form-control-label) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 #entry-day .entry__label { margin-top: var(--space-md); }
+
+/* the week strip at the top of Home */
+.week { margin-bottom: var(--space-xs); padding: var(--space-xs) var(--space-md) var(--space-sm); border-radius: var(--radius-card); background: var(--color-card); box-shadow: inset 0 0 0 1px var(--color-rule); }
+.week__top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); }
+.week__status { margin: 0; font-size: var(--text-sm); font-weight: 600; color: var(--color-ink-2); text-align: right; }
+.week.is-met .week__status { color: var(--color-mint-deep); }
+.week__days { list-style: none; margin: var(--space-xs) 0 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-2xs); justify-items: center; }
+.wd__c { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--color-paper-2); color: var(--color-muted); font-size: var(--text-sm); font-weight: 600; transition: background-color var(--dur-short) var(--ease-out), transform var(--dur-short) var(--ease-spring); }
+.wd.is-on .wd__c { background: var(--color-leaf); color: var(--color-card); transform: scale(1.04); }
+.wd.is-today .wd__c { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+.wd.is-future .wd__c { opacity: 0.55; }
