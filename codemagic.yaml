@@ -1,0 +1,60 @@
+workflows:
+  checks:
+    name: Typecheck and test
+    instance_type: mac_mini_m2
+    max_build_duration: 15
+    environment:
+      node: 24
+    triggering:
+      events:
+        - push
+        - pull_request
+    scripts:
+      - name: Install dependencies
+        script: cd mobile && npm ci
+      - name: Typecheck
+        script: cd mobile && npm run typecheck
+      - name: Test
+        script: cd mobile && npm test
+
+  ios-testflight:
+    name: iOS build to TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: Codemagic # name of the App Store Connect API key in Codemagic > Teams > Integrations
+    environment:
+      node: 24
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.hum.workouttracker
+      vars:
+        APP_STORE_APPLE_ID: "REPLACE_ME" # numeric Apple ID of the app in App Store Connect
+    scripts:
+      - name: Install dependencies
+        script: cd mobile && npm ci
+      - name: Typecheck and test
+        script: cd mobile && npm run typecheck && npm test
+      - name: Generate the native iOS project
+        script: cd mobile && npx expo prebuild --platform ios --no-install
+      - name: Install pods
+        script: cd mobile/ios && pod install
+      - name: Set up code signing
+        script: xcode-project use-profiles --project mobile/ios/*.xcodeproj
+      - name: Set the build number
+        script: |
+          cd mobile/ios
+          agvtool new-version -all $(($(app-store-connect get-latest-app-store-build-number "$APP_STORE_APPLE_ID") + 1))
+      - name: Build the IPA
+        script: |
+          xcode-project build-ipa \
+            --workspace "$(ls -d mobile/ios/*.xcworkspace)" \
+            --scheme Repbook
+    artifacts:
+      - build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
